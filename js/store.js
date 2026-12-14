@@ -29,6 +29,7 @@ export const store = {
     history: [],
     qaCount: 0,
     qaTimeSec: 0,
+    vocabTimeSec: 0,
     dailyLogs: {},
     updatedAt: 0,
   },
@@ -146,6 +147,7 @@ function normalizeData(raw) {
     history: Array.isArray(obj.history) ? obj.history.slice(0, MAX_HISTORY) : [],
     qaCount: Number(obj.qaCount) || 0,
     qaTimeSec: Number(obj.qaTimeSec) || 0,
+    vocabTimeSec: Number(obj.vocabTimeSec) || 0,
     dailyLogs: obj.dailyLogs && typeof obj.dailyLogs === 'object' ? { ...obj.dailyLogs } : {},
     updatedAt: Number(obj.updatedAt) || 0,
   };
@@ -184,7 +186,8 @@ export async function forcePullFromGas() {
       remote.starred.length > 0 ||
       Object.keys(remote.mistakes).length > 0 ||
       remote.history.length > 0 ||
-      remote.qaCount > 0;
+      remote.qaCount > 0 ||
+      remote.vocabTimeSec > 0;
 
     if (remoteHasData && remote.updatedAt >= store.data.updatedAt) {
       store.data = remote;
@@ -241,7 +244,6 @@ function commitData(immediate = false) {
   }
 }
 
-// タブを閉じる・バックグラウンド移行時に未送信分があれば即送信
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden' && hasPendingSave && GAS_URL) {
     clearTimeout(saveTimer);
@@ -249,12 +251,13 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-function addDailyLog({ tests = 0, qa = 0, sec = 0 }) {
+function addDailyLog({ tests = 0, qa = 0, vocabSec = 0, sec = 0 }) {
   const today = getTodayKey();
-  const prev = store.data.dailyLogs[today] || { tests: 0, qa: 0, sec: 0 };
+  const prev = store.data.dailyLogs[today] || { tests: 0, qa: 0, vocabSec: 0, sec: 0 };
   store.data.dailyLogs[today] = {
     tests: (Number(prev.tests) || 0) + tests,
     qa: (Number(prev.qa) || 0) + qa,
+    vocabSec: Math.round((Number(prev.vocabSec) || 0) + vocabSec),
     sec: Math.round((Number(prev.sec) || 0) + sec),
   };
 }
@@ -317,7 +320,7 @@ export function getMistakeCount(key) {
   return Number(store.data.mistakes[key]) || 0;
 }
 
-// 1問1答の解答記録（回数・時間・ミス・日別ログ）
+// 1問1答の解答記録
 export function recordQaAnswer(key, isCorrect, elapsedSec = 5) {
   const sec = Math.min(60, Math.max(1, Math.round(elapsedSec)));
   store.data.qaCount += 1;
@@ -328,6 +331,21 @@ export function recordQaAnswer(key, isCorrect, elapsedSec = 5) {
     store.data.mistakes[key] = getMistakeCount(key) + 1;
   }
   commitData(false);
+}
+
+// 単語帳の閲覧時間記録（shouldSync=true でGASへも同期）
+export function recordVocabTime(sec, shouldSync = false) {
+  const s = Math.round(sec);
+  if (s > 0) {
+    store.data.vocabTimeSec += s;
+    addDailyLog({ vocabSec: s, sec: s });
+    store.data.updatedAt = Date.now();
+    saveLocalData();
+  }
+  if (shouldSync && GAS_URL) {
+    clearTimeout(saveTimer);
+    pushToGas();
+  }
 }
 
 // テスト結果の記録
