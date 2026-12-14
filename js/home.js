@@ -1,5 +1,12 @@
 import { store, getWordByKey, getMistakeCount, isStarred, toggleStar } from './store.js';
-import { escapeHtml, formatDate, formatDuration, speakEnglish } from './utils.js';
+import {
+  escapeHtml,
+  formatJaHtml,
+  importanceBadgeHtml,
+  formatDate,
+  formatDuration,
+  speakEnglish,
+} from './utils.js';
 import { setCustomTest } from './quiz.js';
 
 export function renderHome(container) {
@@ -7,7 +14,6 @@ export function renderHome(container) {
   const jeCount = store.words.filter((w) => w.dir === 'je').length;
   const starCount = store.data.starred.length;
 
-  // ミス回数上位5語
   const topMistakes = store.words
     .map((w) => ({ word: w, count: getMistakeCount(w.key) }))
     .filter((item) => item.count > 0)
@@ -23,7 +29,7 @@ export function renderHome(container) {
       <div class="grid-3">
         <div class="stat-box">
           <div class="stat-value">${store.words.length}</div>
-          <div class="stat-label">登録単語（英和${ejCount} / 和英${jeCount}）</div>
+          <div class="stat-label">登録単語（英和${ejCount}/和英${jeCount}）</div>
         </div>
         <div class="stat-box">
           <div class="stat-value">${starCount}</div>
@@ -49,6 +55,7 @@ export function renderHome(container) {
         <a href="#test-ej-100" class="btn">英和 100問（4択）</a>
         <a href="#test-je-100" class="btn">和英 100問（記述）</a>
       </div>
+      <a href="#test" class="btn btn-soft btn-full mt-8">重要度別・復習テストを選ぶ →</a>
     </section>
 
     <section class="card">
@@ -63,10 +70,11 @@ export function renderHome(container) {
               <div class="word-main">
                 <div class="word-meta">
                   <span class="badge badge-${word.dir}">${word.dirLabel}</span>
+                  ${importanceBadgeHtml(word.imp)}
                   <span class="badge badge-miss">ミス ${count}回</span>
                 </div>
                 <div class="word-en">${escapeHtml(word.en)}</div>
-                <div class="word-ja">${escapeHtml(word.ja)}</div>
+                <div class="word-ja">${formatJaHtml(word.ja)}</div>
               </div>
               <div class="word-actions">
                 <button type="button" class="icon-btn" data-speak="${escapeHtml(word.en)}" aria-label="発音を聞く">🔊</button>
@@ -82,7 +90,7 @@ export function renderHome(container) {
       <h2 class="section-title">テスト結果の履歴</h2>
       ${history.length === 0 ? `<div class="empty-text">まだテスト履歴はありません</div>` : `
         <div id="history-list">
-          ${history.map((h, idx) => {
+          ${history.slice(0, 20).map((h, idx) => {
             const pct = h.total > 0 ? Math.round((h.correct / h.total) * 100) : 0;
             return `
               <div class="history-item">
@@ -108,10 +116,11 @@ export function renderHome(container) {
                             <div class="word-main">
                               <div class="word-meta">
                                 <span class="badge badge-${w.dir}">${w.dirLabel}</span>
+                                ${importanceBadgeHtml(w.imp)}
                                 <span class="badge badge-miss">累計ミス ${getMistakeCount(w.key)}回</span>
                               </div>
                               <div class="word-en">${escapeHtml(w.en)}</div>
-                              <div class="word-ja">${escapeHtml(w.ja)}</div>
+                              <div class="word-ja">${formatJaHtml(w.ja)}</div>
                             </div>
                             <div class="word-actions">
                               <button type="button" class="icon-btn" data-speak="${escapeHtml(w.en)}">🔊</button>
@@ -130,7 +139,6 @@ export function renderHome(container) {
     </section>
   `;
 
-  // 音声再生・★ボタン
   container.querySelectorAll('[data-speak]').forEach((btn) => {
     btn.addEventListener('click', () => speakEnglish(btn.dataset.speak));
   });
@@ -142,21 +150,16 @@ export function renderHome(container) {
     });
   });
 
-  // ミス上位を再テスト
-  const retryTopBtn = container.querySelector('#btn-retry-top');
-  if (retryTopBtn) {
-    retryTopBtn.addEventListener('click', () => {
-      const keys = store.words
-        .filter((w) => getMistakeCount(w.key) > 0)
-        .sort((a, b) => getMistakeCount(b.key) - getMistakeCount(a.key))
-        .slice(0, 50)
-        .map((w) => w.key);
-      setCustomTest(keys, 'よく間違える単語 復習テスト');
-      location.hash = '#test-custom';
-    });
-  }
+  container.querySelector('#btn-retry-top')?.addEventListener('click', () => {
+    const keys = store.words
+      .filter((w) => getMistakeCount(w.key) > 0)
+      .sort((a, b) => getMistakeCount(b.key) - getMistakeCount(a.key))
+      .slice(0, 50)
+      .map((w) => w.key);
+    setCustomTest(keys, 'よく間違える単語 復習テスト');
+    location.hash = '#test-custom';
+  });
 
-  // 履歴の開閉
   container.querySelectorAll('[data-toggle-history]').forEach((el) => {
     el.addEventListener('click', () => {
       const detail = container.querySelector(`#history-detail-${el.dataset.toggleHistory}`);
@@ -166,7 +169,6 @@ export function renderHome(container) {
     });
   });
 
-  // 履歴からの再テスト
   container.querySelectorAll('[data-retry-history]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const h = history[Number(btn.dataset.retryHistory)];
