@@ -3,6 +3,7 @@ import { toggleSpeechRate } from './utils.js';
 import { renderHome } from './home.js';
 import { renderQA, renderTestMenu, renderTest } from './quiz.js';
 import { renderVocab } from './vocab.js';
+import { renderAdmin } from './admin.js';
 
 const appEl = document.getElementById('app');
 const titleEl = document.getElementById('header-title');
@@ -50,6 +51,10 @@ function route() {
     titleEl.textContent = '単語帳';
     setActiveTab('vocab');
     renderVocab(appEl);
+  } else if (hash === '#admin') {
+    titleEl.textContent = 'Admin';
+    setActiveTab('');
+    renderAdmin(appEl);
   } else {
     titleEl.textContent = 'ホーム';
     setActiveTab('home');
@@ -57,19 +62,17 @@ function route() {
   }
 }
 
-// 音声速度トグル
 rateBtnEl.addEventListener('click', () => {
   const rate = toggleSpeechRate();
   rateBtnEl.textContent = `${rate}x`;
 });
 
-// GAS同期が完了したタイミング等でホーム画面なら最新データで再描画
 let prevStatus = store.syncStatus;
 subscribeStore(() => {
   updateSyncBadge();
   if (prevStatus === 'loading' && store.syncStatus === 'synced') {
     const hash = location.hash || '#home';
-    if (hash === '#home' || hash === '#vocab') {
+    if (hash === '#home' || hash === '#vocab' || hash === '#admin') {
       route();
     }
   }
@@ -78,7 +81,6 @@ subscribeStore(() => {
 
 window.addEventListener('hashchange', route);
 
-// アプリ起動
 initStore().then(() => {
   updateSyncBadge();
   route();
