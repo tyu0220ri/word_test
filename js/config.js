@@ -8,4 +8,4 @@ export const CSV_PATH = './word.csv';
 export const STORAGE_KEY = 'vocab_app_state_v2';
 
 // テスト結果の最大保存件数
-export const MAX_HISTORY = 50;
+export const MAX_HISTORY = 100;
