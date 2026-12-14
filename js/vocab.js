@@ -1,14 +1,26 @@
 import { store, isStarred, toggleStar, getMistakeCount } from './store.js';
-import { escapeHtml, speakEnglish } from './utils.js';
+import {
+  escapeHtml,
+  formatJaHtml,
+  importanceBadgeHtml,
+  speakEnglish,
+} from './utils.js';
 
 export function renderVocab(container) {
-  let viewMode = 'list'; // list | card
-  let filter = 'all';    // all | ej | je | star | miss
-  let sortMode = 'no';   // no | miss
-  let maskMode = 'none'; // none | ja | en
+  let viewMode = 'list';   // list | card
+  let filter = 'all';      // all | ej | je | star | miss
+  let impFilter = 'all';   // all | 3 | 2 | 1
+  let sortMode = 'no';     // no | miss | imp
+  let maskMode = 'none';   // none | ja | en
   let query = '';
   let cardIdx = 0;
   let cardFlipped = false;
+
+  const SORT_LABELS = {
+    no: '番号順',
+    miss: 'ミス多い順',
+    imp: '重要度高い順',
+  };
 
   function getFilteredWords() {
     const q = query.trim().toLowerCase();
@@ -17,6 +29,7 @@ export function renderVocab(container) {
       if (filter === 'je' && w.dir !== 'je') return false;
       if (filter === 'star' && !isStarred(w.key)) return false;
       if (filter === 'miss' && getMistakeCount(w.key) === 0) return false;
+      if (impFilter !== 'all' && String(w.imp) !== impFilter) return false;
       if (q && !w.en.toLowerCase().includes(q) && !w.ja.toLowerCase().includes(q)) {
         return false;
       }
@@ -25,6 +38,8 @@ export function renderVocab(container) {
 
     if (sortMode === 'miss') {
       list = [...list].sort((a, b) => getMistakeCount(b.key) - getMistakeCount(a.key));
+    } else if (sortMode === 'imp') {
+      list = [...list].sort((a, b) => b.imp - a.imp || Number(a.no) - Number(b.no));
     }
     return list;
   }
@@ -47,23 +62,34 @@ export function renderVocab(container) {
             ['all', 'すべて'],
             ['ej', '英和'],
             ['je', '和英'],
-            ['star', '要復習 ★'],
+            ['star', '要復習★'],
             ['miss', 'ミスあり'],
           ].map(([val, label]) => `
             <button type="button" class="chip ${filter === val ? 'active' : ''}" data-vfilter="${val}">${label}</button>
           `).join('')}
         </div>
 
+        <div class="chip-row">
+          ${[
+            ['all', '全重要度'],
+            ['3', '重要3'],
+            ['2', '重要2'],
+            ['1', '重要1'],
+          ].map(([val, label]) => `
+            <button type="button" class="chip ${impFilter === val ? 'active' : ''}" data-vimp="${val}">${label}</button>
+          `).join('')}
+        </div>
+
         <div class="flex-between" style="font-size:12px;">
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <div style="display:flex;gap:5px;flex-wrap:wrap;">
             ${viewMode === 'list' ? `
               <button type="button" class="chip ${maskMode === 'none' ? 'active' : ''}" data-mask="none">全表示</button>
               <button type="button" class="chip ${maskMode === 'ja' ? 'active' : ''}" data-mask="ja">日本語隠し</button>
               <button type="button" class="chip ${maskMode === 'en' ? 'active' : ''}" data-mask="en">英語隠し</button>
             ` : `<span>${list.length > 0 ? `${cardIdx + 1} / ${list.length}` : '0件'}</span>`}
           </div>
-          <button type="button" class="chip ${sortMode === 'miss' ? 'active' : ''}" id="btn-sort">
-            ${sortMode === 'miss' ? 'ミス多い順' : '番号順'}
+          <button type="button" class="chip ${sortMode !== 'no' ? 'active' : ''}" id="btn-sort">
+            ${SORT_LABELS[sortMode]}
           </button>
         </div>
       </section>
@@ -74,7 +100,6 @@ export function renderVocab(container) {
       }
     `;
 
-    // 検索（フォーカス位置維持）
     const searchInput = container.querySelector('#vocab-search');
     searchInput.addEventListener('input', (e) => {
       query = e.target.value;
@@ -103,6 +128,15 @@ export function renderVocab(container) {
       });
     });
 
+    container.querySelectorAll('[data-vimp]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        impFilter = btn.dataset.vimp;
+        cardIdx = 0;
+        cardFlipped = false;
+        render();
+      });
+    });
+
     container.querySelectorAll('[data-mask]').forEach((btn) => {
       btn.addEventListener('click', () => {
         maskMode = btn.dataset.mask;
@@ -111,12 +145,12 @@ export function renderVocab(container) {
     });
 
     container.querySelector('#btn-sort').addEventListener('click', () => {
-      sortMode = sortMode === 'no' ? 'miss' : 'no';
+      const order = ['no', 'miss', 'imp'];
+      sortMode = order[(order.indexOf(sortMode) + 1) % order.length];
       cardIdx = 0;
       render();
     });
 
-    // 音声・★・赤シート解除
     container.querySelectorAll('[data-speak]').forEach((btn) => {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -136,7 +170,6 @@ export function renderVocab(container) {
       el.addEventListener('click', () => el.classList.toggle('revealed'));
     });
 
-    // カード操作（タップ反転・前後・スワイプ）
     if (viewMode === 'card' && list.length > 0) {
       const cardEl = container.querySelector('#flashcard');
       const bodyEl = container.querySelector('#flashcard-body');
@@ -184,10 +217,11 @@ export function renderVocab(container) {
                 <div class="word-meta">
                   <span class="badge">No.${escapeHtml(w.no)}</span>
                   <span class="badge badge-${w.dir}">${w.dirLabel}</span>
+                  ${importanceBadgeHtml(w.imp)}
                   ${miss > 0 ? `<span class="badge badge-miss">ミス ${miss}回</span>` : ''}
                 </div>
                 <div class="word-en ${maskMode === 'en' ? 'masked' : ''}">${escapeHtml(w.en)}</div>
-                <div class="word-ja ${maskMode === 'ja' ? 'masked' : ''}">${escapeHtml(w.ja)}</div>
+                <div class="word-ja ${maskMode === 'ja' ? 'masked' : ''}">${formatJaHtml(w.ja)}</div>
               </div>
               <div class="word-actions">
                 <button type="button" class="icon-btn" data-speak="${escapeHtml(w.en)}" aria-label="発音を聞く">🔊</button>
@@ -202,15 +236,16 @@ export function renderVocab(container) {
 
   function renderCardHtml(w) {
     const miss = getMistakeCount(w.key);
-    const front = w.dir === 'ej' ? w.en : w.ja;
-    const back = w.dir === 'ej' ? w.ja : w.en;
+    const front = w.dir === 'ej' ? escapeHtml(w.en) : formatJaHtml(w.ja);
+    const back = w.dir === 'ej' ? formatJaHtml(w.ja) : escapeHtml(w.en);
 
     return `
       <section class="flashcard" id="flashcard">
         <div class="flex-between">
-          <div style="display:flex;gap:6px;">
+          <div style="display:flex;gap:5px;flex-wrap:wrap;">
             <span class="badge">No.${escapeHtml(w.no)}</span>
             <span class="badge badge-${w.dir}">${w.dirLabel}</span>
+            ${importanceBadgeHtml(w.imp)}
             ${miss > 0 ? `<span class="badge badge-miss">ミス ${miss}回</span>` : ''}
           </div>
           <div style="display:flex;gap:6px;">
@@ -220,9 +255,9 @@ export function renderVocab(container) {
         </div>
 
         <div class="flashcard-body" id="flashcard-body">
-          <div class="flashcard-word">${escapeHtml(front)}</div>
+          <div class="flashcard-word">${front}</div>
           ${cardFlipped
-            ? `<div class="flashcard-sub">${escapeHtml(back)}</div>`
+            ? `<div class="flashcard-sub">${back}</div>`
             : `<div class="flashcard-hint">タップで答えを表示 ／ 左右スワイプで切替</div>`
           }
         </div>
