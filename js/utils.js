@@ -88,7 +88,7 @@ export function checkEnglishAnswer(input, target) {
   return candidates.includes(user);
 }
 
-// 英語音声の読み上げ（Web Speech API）
+// 英語音声の読み上げ（iOS Safari対応）
 let speechRate = 1.0;
 
 export function getSpeechRate() {
@@ -100,18 +100,38 @@ export function toggleSpeechRate() {
   return speechRate;
 }
 
+function isIOS() {
+  return (
+    /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  );
+}
+
 export function speakEnglish(text) {
   if (!('speechSynthesis' in window) || !text) return;
-  window.speechSynthesis.cancel();
-  const uttr = new SpeechSynthesisUtterance(text);
-  uttr.lang = 'en-US';
-  uttr.rate = speechRate;
 
-  const voices = window.speechSynthesis.getVoices();
-  const enVoice =
-    voices.find((v) => v.lang === 'en-US') ||
-    voices.find((v) => v.lang.startsWith('en'));
-  if (enVoice) uttr.voice = enVoice;
+  const synth = window.speechSynthesis;
+  const runSpeak = () => {
+    const uttr = new SpeechSynthesisUtterance(text);
+    uttr.lang = 'en-US';
+    uttr.rate = speechRate;
 
-  window.speechSynthesis.speak(uttr);
+    // iOSはvoiceを手動指定すると無音になることがあるためlangのみ指定
+    if (!isIOS()) {
+      const voices = synth.getVoices();
+      const enVoice =
+        voices.find((v) => v.lang === 'en-US') ||
+        voices.find((v) => v.lang.startsWith('en'));
+      if (enVoice) uttr.voice = enVoice;
+    }
+
+    synth.speak(uttr);
+  };
+
+  if (synth.speaking || synth.pending) {
+    synth.cancel();
+    setTimeout(runSpeak, 60);
+  } else {
+    runSpeak();
+  }
 }
