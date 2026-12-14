@@ -88,13 +88,9 @@ export function checkEnglishAnswer(input, target) {
   return candidates.includes(user);
 }
 
-// 英語音声の読み上げ（MP3再生優先＋Web Speech APIフォールバック）
+// 同梱MP3（./audio/<word>.mp3）の再生
 let speechRate = 1.0;
-const audioUrlCache = new Map();
 const sharedAudio = new Audio();
-// iOS Safariでタップ直後の非同期再生を許可させるための極小無音WAV
-const SILENT_WAV =
-  'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
 
 export function getSpeechRate() {
   return speechRate;
@@ -115,79 +111,17 @@ function fallbackSpeechSynthesis(text) {
   synth.speak(uttr);
 }
 
-async function fetchPronunciationUrl(word) {
-  const key = normalizeText(word);
-  if (audioUrlCache.has(key)) {
-    return audioUrlCache.get(key);
-  }
-
-  try {
-    const res = await fetch(
-      `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(key)}`
-    );
-    if (!res.ok) {
-      audioUrlCache.set(key, null);
-      return null;
-    }
-    const data = await res.json();
-    const audios = [];
-    if (Array.isArray(data)) {
-      data.forEach((entry) => {
-        if (Array.isArray(entry.phonetics)) {
-          entry.phonetics.forEach((p) => {
-            if (p && typeof p.audio === 'string' && p.audio.trim()) {
-              const raw = p.audio.trim();
-              audios.push(raw.startsWith('//') ? `https:${raw}` : raw);
-            }
-          });
-        }
-      });
-    }
-
-    // アメリカ英語音声があれば優先し、無ければ最初の有効な音声を使用
-    const picked =
-      audios.find((u) => /[-_]us[-_.]/i.test(u)) || audios[0] || null;
-    audioUrlCache.set(key, picked);
-    return picked;
-  } catch {
-    return null;
-  }
-}
-
-export async function speakEnglish(text) {
+export function speakEnglish(text) {
   if (!text) return;
   const key = normalizeText(text);
+  const src = `./audio/${encodeURIComponent(key)}.mp3`;
 
   sharedAudio.pause();
   sharedAudio.currentTime = 0;
+  sharedAudio.src = src;
+  sharedAudio.playbackRate = speechRate;
 
-  // キャッシュ済みの場合は同期的に即再生
-  if (audioUrlCache.has(key)) {
-    const cachedUrl = audioUrlCache.get(key);
-    if (cachedUrl) {
-      sharedAudio.src = cachedUrl;
-      sharedAudio.playbackRate = speechRate;
-      sharedAudio.play().catch(() => fallbackSpeechSynthesis(text));
-    } else {
-      fallbackSpeechSynthesis(text);
-    }
-    return;
-  }
-
-  // 初回取得時：タップの同期イベント内で無音を再生してiOSの再生制限を解除
-  try {
-    sharedAudio.src = SILENT_WAV;
-    await sharedAudio.play();
-  } catch {
-    // 無視して続行
-  }
-
-  const url = await fetchPronunciationUrl(key);
-  if (url) {
-    sharedAudio.src = url;
-    sharedAudio.playbackRate = speechRate;
-    sharedAudio.play().catch(() => fallbackSpeechSynthesis(text));
-  } else {
+  sharedAudio.play().catch(() => {
     fallbackSpeechSynthesis(text);
-  }
+  });
 }
