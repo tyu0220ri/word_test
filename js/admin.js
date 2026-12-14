@@ -10,7 +10,7 @@ import {
 } from './utils.js';
 
 export function renderAdmin(container) {
-  const { history, qaCount, qaTimeSec, dailyLogs, updatedAt, starred } = store.data;
+  const { history, qaCount, qaTimeSec, vocabTimeSec, dailyLogs, updatedAt, starred } = store.data;
 
   // テスト統計の集計
   const testCount = history.length;
@@ -20,10 +20,10 @@ export function renderAdmin(container) {
   const avgAccuracy =
     totalTestQuestions > 0 ? Math.round((totalTestCorrect / totalTestQuestions) * 100) : 0;
 
-  // 累計学習時間（テスト＋1問1答）
-  const totalStudySec = totalTestSec + qaTimeSec;
+  // 累計学習時間（テスト＋1問1答＋単語帳）
+  const totalStudySec = totalTestSec + qaTimeSec + vocabTimeSec;
 
-  // 学習日数（dailyLogs のキー数、無ければ history の日付から補完）
+  // 学習日数
   const dayKeys = new Set(Object.keys(dailyLogs));
   history.forEach((h) => {
     if (h.date) dayKeys.add(getTodayKey(h.date));
@@ -33,19 +33,24 @@ export function renderAdmin(container) {
   // 日別一覧（新しい順）
   const sortedDays = [...dayKeys].sort((a, b) => (a < b ? 1 : -1));
   const dailyRows = sortedDays.map((day) => {
-    const log = dailyLogs[day] || { tests: 0, qa: 0, sec: 0 };
-    // 旧履歴だけで dailyLogs に未登録の日を補完
+    const log = dailyLogs[day] || { tests: 0, qa: 0, vocabSec: 0, sec: 0 };
     if (!dailyLogs[day]) {
       const dayTests = history.filter((h) => h.date && getTodayKey(h.date) === day);
       log.tests = dayTests.length;
       log.sec = dayTests.reduce((s, h) => s + (Number(h.durationSec) || 0), 0);
     }
+    const tests = Number(log.tests) || 0;
+    const qa = Number(log.qa) || 0;
+    const vSec = Number(log.vocabSec) || 0;
+    const sec = Number(log.sec) || 0;
+
     return {
       day,
-      tests: Number(log.tests) || 0,
-      qa: Number(log.qa) || 0,
-      sec: Number(log.sec) || 0,
-      effort: (Number(log.tests) || 0) * 15 + (Number(log.qa) || 0),
+      tests,
+      qa,
+      vocabSec: vSec,
+      sec,
+      effort: tests * 15 + qa + Math.round(vSec / 15),
     };
   });
   const maxEffort = Math.max(1, ...dailyRows.map((d) => d.effort));
@@ -60,7 +65,7 @@ export function renderAdmin(container) {
     <div class="admin-banner">
       <div>
         <div style="font-weight:700;font-size:15px;">学習状況モニター（Admin）</div>
-        <div style="font-size:11px;opacity:0.8;">最終記録：${formatFullDate(updatedAt)}</div>
+        <div style="font-size:11px;opacity:0.8;">最終記録：${formatFullDate(updatedAt)} ・ 要復習★ ${starred.length}語</div>
       </div>
       <button type="button" class="btn btn-sm" id="admin-refresh">最新読込</button>
     </div>
@@ -85,15 +90,15 @@ export function renderAdmin(container) {
       <div class="grid-3 mt-8">
         <div class="stat-box">
           <div class="stat-value">${testCount}回</div>
-          <div class="stat-label">テスト受験（計${totalTestQuestions}問）</div>
+          <div class="stat-label">テスト（計${totalTestQuestions}問）</div>
         </div>
         <div class="stat-box">
           <div class="stat-value">${qaCount}問</div>
           <div class="stat-label">1問1答 解答数</div>
         </div>
         <div class="stat-box">
-          <div class="stat-value">${starred.length}語</div>
-          <div class="stat-label">要復習★登録</div>
+          <div class="stat-value">${formatDuration(vocabTimeSec)}</div>
+          <div class="stat-label">単語帳 閲覧時間</div>
         </div>
       </div>
     </section>
@@ -112,7 +117,7 @@ export function renderAdmin(container) {
                 <div class="flex-between">
                   <strong>${escapeHtml(d.day)}</strong>
                   <span style="color:var(--muted);font-size:12px;">
-                    テスト ${d.tests}回 ／ 1問1答 ${d.qa}問 ／ ${formatDuration(d.sec)}
+                    計 ${formatDuration(d.sec)}（テスト${d.tests} / 1問1答${d.qa} / 単語帳${formatDuration(d.vocabSec)}）
                   </span>
                 </div>
                 <div class="admin-bar-bg">
@@ -190,7 +195,6 @@ export function renderAdmin(container) {
     </section>
   `;
 
-  // GASから最新データを強制再取得
   container.querySelector('#admin-refresh')?.addEventListener('click', async (e) => {
     e.currentTarget.disabled = true;
     e.currentTarget.textContent = '取得中...';
@@ -198,7 +202,6 @@ export function renderAdmin(container) {
     renderAdmin(container);
   });
 
-  // 履歴の開閉
   container.querySelectorAll('[data-admin-hist]').forEach((el) => {
     el.addEventListener('click', () => {
       const target = container.querySelector(`#admin-hist-detail-${el.dataset.adminHist}`);
@@ -208,7 +211,6 @@ export function renderAdmin(container) {
     });
   });
 
-  // テスト履歴CSVダウンロード
   container.querySelector('#admin-export-csv')?.addEventListener('click', () => {
     const header = ['受験日時', 'テスト名', '正答数', '問題数', '正答率(%)', '所要時間(秒)', '間違えた単語'];
     const lines = [header.join(',')];
