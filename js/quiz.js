@@ -5,11 +5,14 @@ import {
   isStarred,
   toggleStar,
   addStars,
-  recordMistake,
+  recordQaAnswer,
   recordTestResult,
 } from './store.js';
 import {
   escapeHtml,
+  formatJaHtml,
+  formatJaInline,
+  importanceBadgeHtml,
   shuffle,
   checkEnglishAnswer,
   formatDuration,
@@ -44,15 +47,21 @@ function buildChoices(targetWord) {
  * テスト選択メニュー (#test)
  * ========================================= */
 export function renderTestMenu(container) {
-  const ejCount = store.words.filter((w) => w.dir === 'ej').length;
-  const jeCount = store.words.filter((w) => w.dir === 'je').length;
+  const ejWords = store.words.filter((w) => w.dir === 'ej');
+  const jeWords = store.words.filter((w) => w.dir === 'je');
+
+  const ejImp3 = ejWords.filter((w) => w.imp === 3);
+  const jeImp3 = jeWords.filter((w) => w.imp === 3);
+  const ejImp2Plus = ejWords.filter((w) => w.imp >= 2);
+  const jeImp2Plus = jeWords.filter((w) => w.imp >= 2);
+
   const missWords = store.words.filter((w) => getMistakeCount(w.key) > 0);
   const starWords = store.words.filter((w) => isStarred(w.key));
 
   container.innerHTML = `
     <section class="card">
       <h2 class="section-title">英和テスト（4択）</h2>
-      <p style="margin:0 0 10px;font-size:13px;color:var(--muted);">登録数：${ejCount}語（不足分は最大数で出題）</p>
+      <p style="margin:0 0 10px;font-size:13px;color:var(--muted);">登録数：${ejWords.length}語</p>
       <div class="grid-2">
         <a href="#test-ej-50" class="btn btn-primary">英和 50問</a>
         <a href="#test-ej-100" class="btn btn-soft">英和 100問</a>
@@ -61,10 +70,28 @@ export function renderTestMenu(container) {
 
     <section class="card">
       <h2 class="section-title">和英テスト（記述）</h2>
-      <p style="margin:0 0 10px;font-size:13px;color:var(--muted);">登録数：${jeCount}語（不足分は最大数で出題）</p>
+      <p style="margin:0 0 10px;font-size:13px;color:var(--muted);">登録数：${jeWords.length}語</p>
       <div class="grid-2">
         <a href="#test-je-50" class="btn btn-primary">和英 50問</a>
         <a href="#test-je-100" class="btn btn-soft">和英 100問</a>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 class="section-title">重要度別テスト（最大50問）</h2>
+      <div class="grid-2">
+        <button type="button" class="btn" id="btn-ej-imp3" ${ejImp3.length === 0 ? 'disabled' : ''}>
+          英和 重要3（${ejImp3.length}語）
+        </button>
+        <button type="button" class="btn" id="btn-je-imp3" ${jeImp3.length === 0 ? 'disabled' : ''}>
+          和英 重要3（${jeImp3.length}語）
+        </button>
+        <button type="button" class="btn" id="btn-ej-imp2" ${ejImp2Plus.length === 0 ? 'disabled' : ''}>
+          英和 重要2以上（${Math.min(50, ejImp2Plus.length)}問）
+        </button>
+        <button type="button" class="btn" id="btn-je-imp2" ${jeImp2Plus.length === 0 ? 'disabled' : ''}>
+          和英 重要2以上（${Math.min(50, jeImp2Plus.length)}問）
+        </button>
       </div>
     </section>
 
@@ -81,33 +108,31 @@ export function renderTestMenu(container) {
     </section>
   `;
 
-  container.querySelector('#btn-test-miss')?.addEventListener('click', () => {
-    setCustomTest(
-      shuffle(missWords).slice(0, 50).map((w) => w.key),
-      'ミス単語 復習テスト'
-    );
+  const startSubset = (list, label) => {
+    setCustomTest(shuffle(list).slice(0, 50).map((w) => w.key), label);
     location.hash = '#test-custom';
-  });
+  };
 
-  container.querySelector('#btn-test-star')?.addEventListener('click', () => {
-    setCustomTest(
-      shuffle(starWords).slice(0, 50).map((w) => w.key),
-      '要復習★ テスト'
-    );
-    location.hash = '#test-custom';
-  });
+  container.querySelector('#btn-ej-imp3')?.addEventListener('click', () => startSubset(ejImp3, '英和 重要3テスト'));
+  container.querySelector('#btn-je-imp3')?.addEventListener('click', () => startSubset(jeImp3, '和英 重要3テスト'));
+  container.querySelector('#btn-ej-imp2')?.addEventListener('click', () => startSubset(ejImp2Plus, '英和 重要2以上テスト'));
+  container.querySelector('#btn-je-imp2')?.addEventListener('click', () => startSubset(jeImp2Plus, '和英 重要2以上テスト'));
+  container.querySelector('#btn-test-miss')?.addEventListener('click', () => startSubset(missWords, 'ミス単語 復習テスト'));
+  container.querySelector('#btn-test-star')?.addEventListener('click', () => startSubset(starWords, '要復習★ テスト'));
 }
 
 /* =========================================
  * 1問1答モード (#qa)
  * ========================================= */
 export function renderQA(container) {
-  let filter = 'all'; // all | ej | je | star | miss
+  let filter = 'all';   // all | ej | je | star | miss
+  let impFilter = 'all'; // all | 3 | 2plus | 1
   let queue = [];
   let currentIndex = 0;
   let answered = false;
   let currentChoices = [];
-  let lastResult = null; // { ok, userAnswer }
+  let lastResult = null;
+  let questionShownAt = Date.now();
 
   function buildQueue() {
     let list = store.words;
@@ -115,6 +140,11 @@ export function renderQA(container) {
     if (filter === 'je') list = list.filter((w) => w.dir === 'je');
     if (filter === 'star') list = list.filter((w) => isStarred(w.key));
     if (filter === 'miss') list = list.filter((w) => getMistakeCount(w.key) > 0);
+
+    if (impFilter === '3') list = list.filter((w) => w.imp === 3);
+    if (impFilter === '2plus') list = list.filter((w) => w.imp >= 2);
+    if (impFilter === '1') list = list.filter((w) => w.imp === 1);
+
     queue = shuffle(list);
     currentIndex = 0;
     prepareQuestion();
@@ -123,6 +153,7 @@ export function renderQA(container) {
   function prepareQuestion() {
     answered = false;
     lastResult = null;
+    questionShownAt = Date.now();
     const word = queue[currentIndex];
     currentChoices = word && word.dir === 'ej' ? buildChoices(word) : [];
   }
@@ -135,11 +166,10 @@ export function renderQA(container) {
         ? userAnswer === word.ja
         : checkEnglishAnswer(userAnswer, word.en);
 
+    const elapsedSec = (Date.now() - questionShownAt) / 1000;
     answered = true;
     lastResult = { ok, userAnswer };
-    if (!ok) {
-      recordMistake(word.key);
-    }
+    recordQaAnswer(word.key, ok, elapsedSec);
     render();
   }
 
@@ -162,20 +192,32 @@ export function renderQA(container) {
       <div class="chip-row">
         ${[
           ['all', 'すべて'],
-          ['ej', '英和のみ'],
-          ['je', '和英のみ'],
-          ['star', '要復習 ★'],
+          ['ej', '英和'],
+          ['je', '和英'],
+          ['star', '要復習★'],
           ['miss', 'ミスあり'],
         ].map(([val, label]) => `
           <button type="button" class="chip ${filter === val ? 'active' : ''}" data-filter="${val}">${label}</button>
         `).join('')}
       </div>
 
+      <div class="chip-row">
+        ${[
+          ['all', '全重要度'],
+          ['3', '重要3'],
+          ['2plus', '重要2以上'],
+          ['1', '重要1'],
+        ].map(([val, label]) => `
+          <button type="button" class="chip ${impFilter === val ? 'active' : ''}" data-imp="${val}">${label}</button>
+        `).join('')}
+      </div>
+
       ${!word ? `<div class="card"><div class="empty-text">該当する単語がありません</div></div>` : `
         <div class="question-box">
           <div class="flex-between">
-            <div style="display:flex;gap:6px;align-items:center;">
+            <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
               <span class="badge badge-${word.dir}">${word.dirLabel}</span>
+              ${importanceBadgeHtml(word.imp)}
               <span class="badge">No.${escapeHtml(word.no)}</span>
               ${missCount > 0 ? `<span class="badge badge-miss">ミス ${missCount}回</span>` : ''}
             </div>
@@ -185,7 +227,7 @@ export function renderQA(container) {
             </div>
           </div>
 
-          <div class="question-text">${escapeHtml(word.dir === 'ej' ? word.en : word.ja)}</div>
+          <div class="question-text">${word.dir === 'ej' ? escapeHtml(word.en) : formatJaHtml(word.ja)}</div>
           <div style="font-size:12px;color:var(--muted);">${currentIndex + 1} / ${queue.length} 問目</div>
         </div>
 
@@ -200,7 +242,7 @@ export function renderQA(container) {
               return `
                 <button type="button" class="${cls}" data-choice="${idx}" ${answered ? 'disabled' : ''}>
                   <span class="choice-num">${idx + 1}</span>
-                  <span>${escapeHtml(choice)}</span>
+                  <span>${escapeHtml(formatJaInline(choice))}</span>
                 </button>
               `;
             }).join('')}
@@ -226,7 +268,7 @@ export function renderQA(container) {
           <div class="judge-box ${lastResult.ok ? 'judge-ok' : 'judge-ng'}">
             <div style="font-weight:700;font-size:15px;">${lastResult.ok ? '⭕ 正解！' : '❌ 不正解'}</div>
             <div style="margin-top:4px;font-size:14px;">
-              <strong>${escapeHtml(word.en)}</strong> ＝ ${escapeHtml(word.ja)}
+              <strong>${escapeHtml(word.en)}</strong> ＝ ${escapeHtml(formatJaInline(word.ja))}
             </div>
           </div>
           <button type="button" class="btn btn-primary btn-full" id="qa-next">次の問題へ →</button>
@@ -234,10 +276,17 @@ export function renderQA(container) {
       `}
     `;
 
-    // フィルター切替
     container.querySelectorAll('[data-filter]').forEach((btn) => {
       btn.addEventListener('click', () => {
         filter = btn.dataset.filter;
+        buildQueue();
+        render();
+      });
+    });
+
+    container.querySelectorAll('[data-imp]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        impFilter = btn.dataset.imp;
         buildQueue();
         render();
       });
@@ -390,10 +439,11 @@ export function renderTest(container, mode) {
               <div class="word-main">
                 <div class="word-meta">
                   <span class="badge badge-${d.word.dir}">${d.word.dirLabel}</span>
+                  ${importanceBadgeHtml(d.word.imp)}
                   <span class="badge badge-miss">累計ミス ${getMistakeCount(d.word.key)}回</span>
                 </div>
                 <div class="word-en">${escapeHtml(d.word.en)}</div>
-                <div class="word-ja">${escapeHtml(d.word.ja)}</div>
+                <div class="word-ja">${formatJaHtml(d.word.ja)}</div>
                 <div style="font-size:12px;color:var(--ng);margin-top:2px;">
                   あなたの解答：${escapeHtml(d.answer || '（未解答）')}
                 </div>
@@ -452,13 +502,14 @@ export function renderTest(container, mode) {
 
       <div class="question-box">
         <div class="flex-between">
-          <div style="display:flex;gap:6px;">
+          <div style="display:flex;gap:5px;flex-wrap:wrap;">
             <span class="badge badge-${q.word.dir}">${q.word.dirLabel}</span>
+            ${importanceBadgeHtml(q.word.imp)}
             ${missCount > 0 ? `<span class="badge badge-miss">ミス ${missCount}回</span>` : ''}
           </div>
           ${q.word.dir === 'ej' ? `<button type="button" class="icon-btn" id="test-speak">🔊</button>` : ''}
         </div>
-        <div class="question-text">${escapeHtml(q.word.dir === 'ej' ? q.word.en : q.word.ja)}</div>
+        <div class="question-text">${q.word.dir === 'ej' ? escapeHtml(q.word.en) : formatJaHtml(q.word.ja)}</div>
       </div>
 
       ${q.word.dir === 'ej' ? `
@@ -466,7 +517,7 @@ export function renderTest(container, mode) {
           ${q.choices.map((c, cIdx) => `
             <button type="button" class="choice-btn ${q.answer === c ? 'selected' : ''}" data-tchoice="${cIdx}">
               <span class="choice-num">${cIdx + 1}</span>
-              <span>${escapeHtml(c)}</span>
+              <span>${escapeHtml(formatJaInline(c))}</span>
             </button>
           `).join('')}
         </div>
