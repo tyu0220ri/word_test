@@ -1,32 +1,22 @@
 import { GAS_URL, CSV_PATH, STORAGE_KEY, MAX_HISTORY } from './config.js';
-import { normalizeText } from './utils.js';
+import { normalizeText, getTodayKey } from './utils.js';
 
-// word.csv が見つからない場合のフォールバック用サンプル
 const SAMPLE_WORDS = [
-  ['1', 'achieve', '達成する', '英和'],
-  ['2', 'benefit', '利益、恩恵', '英和'],
-  ['3', 'consider', 'よく考える、みなす', '英和'],
-  ['4', 'develop', '発達させる、開発する', '英和'],
-  ['5', 'environment', '環境', '英和'],
-  ['6', 'feature', '特徴、特集する', '英和'],
-  ['7', 'improve', '改善する、向上させる', '英和'],
-  ['8', 'maintain', '維持する、主張する', '英和'],
-  ['9', 'provide', '提供する、与える', '英和'],
-  ['10', 'require', '必要とする、要求する', '英和'],
-  ['11', 'accept', '受け入れる', '和英'],
-  ['12', 'create', '作り出す、創造する', '和英'],
-  ['13', 'decide', '決める、決心する', '和英'],
-  ['14', 'explain', '説明する', '和英'],
-  ['15', 'follow', '従う、ついて行く', '和英'],
-  ['16', 'include', '含む', '和英'],
-  ['17', 'prepare', '準備する', '和英'],
-  ['18', 'protect', '保護する、守る', '和英'],
-  ['19', 'reduce', '減らす、縮小する', '和英'],
-  ['20', 'support', '支える、応援する', '和英'],
+  ['1', 'achieve', '[動]達成する', '英和', '3'],
+  ['2', 'benefit', '[名]利益、恩恵', '英和', '3'],
+  ['3', 'consider', '[動]よく考える、みなす', '英和', '3'],
+  ['4', 'develop', '[動]発達させる、開発する', '英和', '3'],
+  ['5', 'environment', '[名]環境', '英和', '3'],
+  ['6', 'accept', '[動]受け入れる', '和英', '3'],
+  ['7', 'create', '[動]作り出す、創造する', '和英', '3'],
+  ['8', 'decide', '[動]決める、決心する', '和英', '2'],
+  ['9', 'prepare', '[動]準備する', '和英', '2'],
+  ['10', 'reduce', '[動]減らす、縮小する', '和英', '3'],
 ];
 
 const listeners = new Set();
 let saveTimer = null;
+let hasPendingSave = false;
 
 export const store = {
   words: [],
@@ -37,6 +27,9 @@ export const store = {
     starred: [],
     mistakes: {},
     history: [],
+    qaCount: 0,
+    qaTimeSec: 0,
+    dailyLogs: {},
     updatedAt: 0,
   },
 };
@@ -54,7 +47,7 @@ function makeWordKey(dir, en) {
   return `${dir}:${normalizeText(en)}`;
 }
 
-// RFC4180準拠のシンプルなCSVパーサー
+// RFC4180準拠CSVパーサー（セル内改行にも対応）
 function parseCsvText(text) {
   const rows = [];
   let row = [];
@@ -103,11 +96,9 @@ function parseCsvText(text) {
 
 function decodeBuffer(buffer) {
   const bytes = new Uint8Array(buffer);
-  // UTF-8 BOM付き
   if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
     return new TextDecoder('utf-8').decode(bytes.subarray(3));
   }
-  // まずUTF-8(fatal)で試し、失敗したらShift-JIS
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   } catch {
@@ -123,21 +114,24 @@ function buildWords(rows) {
     const en = String(cols[1] ?? '').trim();
     const ja = String(cols[2] ?? '').trim();
     const rawDir = String(cols[3] ?? '英和').trim();
+    const rawImp = Number(String(cols[4] ?? '').trim());
 
     if (!en || !ja) return;
-    // 1行目のヘッダー判定
     if (idx === 0 && (no.includes('番号') || en.toLowerCase() === 'english' || en.includes('英語'))) {
       return;
     }
 
     const dir = rawDir.includes('和英') ? 'je' : 'ej';
+    const imp = [1, 2, 3].includes(rawImp) ? rawImp : 2;
     const key = makeWordKey(dir, en);
+
     result.push({
       no: no || String(result.length + 1),
       en,
       ja,
       dir,
       dirLabel: dir === 'je' ? '和英' : '英和',
+      imp,
       key,
     });
   });
@@ -150,6 +144,9 @@ function normalizeData(raw) {
     starred: Array.isArray(obj.starred) ? [...new Set(obj.starred)] : [],
     mistakes: obj.mistakes && typeof obj.mistakes === 'object' ? { ...obj.mistakes } : {},
     history: Array.isArray(obj.history) ? obj.history.slice(0, MAX_HISTORY) : [],
+    qaCount: Number(obj.qaCount) || 0,
+    qaTimeSec: Number(obj.qaTimeSec) || 0,
+    dailyLogs: obj.dailyLogs && typeof obj.dailyLogs === 'object' ? { ...obj.dailyLogs } : {},
     updatedAt: Number(obj.updatedAt) || 0,
   };
 }
@@ -161,7 +158,7 @@ function loadLocalData() {
       store.data = normalizeData(JSON.parse(raw));
     }
   } catch {
-    // 無視して初期値を使用
+    // 無視
   }
 }
 
@@ -169,11 +166,11 @@ function saveLocalData() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(store.data));
   } catch {
-    // 容量制限等は無視
+    // 無視
   }
 }
 
-async function fetchFromGas() {
+export async function forcePullFromGas() {
   if (!GAS_URL) return;
   store.syncStatus = 'loading';
   notify();
@@ -186,14 +183,13 @@ async function fetchFromGas() {
     const remoteHasData =
       remote.starred.length > 0 ||
       Object.keys(remote.mistakes).length > 0 ||
-      remote.history.length > 0;
+      remote.history.length > 0 ||
+      remote.qaCount > 0;
 
-    // GAS側にデータがあり、ローカルより新しい（または初回）なら反映
     if (remoteHasData && remote.updatedAt >= store.data.updatedAt) {
       store.data = remote;
       saveLocalData();
     } else if (store.data.updatedAt > remote.updatedAt) {
-      // ローカルの方が新しければGASへ送る
       await pushToGas();
     }
     store.syncStatus = 'synced';
@@ -206,6 +202,7 @@ async function fetchFromGas() {
 
 async function pushToGas() {
   if (!GAS_URL) return;
+  hasPendingSave = false;
   store.syncStatus = 'saving';
   notify();
 
@@ -235,15 +232,33 @@ function commitData(immediate = false) {
   if (immediate) {
     pushToGas();
   } else {
+    hasPendingSave = true;
     store.syncStatus = 'saving';
     notify();
     saveTimer = setTimeout(() => {
       pushToGas();
-    }, 800);
+    }, 1500);
   }
 }
 
-// 初期化（CSV読み込み＋ローカル復元＋GAS同期）
+// タブを閉じる・バックグラウンド移行時に未送信分があれば即送信
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden' && hasPendingSave && GAS_URL) {
+    clearTimeout(saveTimer);
+    pushToGas();
+  }
+});
+
+function addDailyLog({ tests = 0, qa = 0, sec = 0 }) {
+  const today = getTodayKey();
+  const prev = store.data.dailyLogs[today] || { tests: 0, qa: 0, sec: 0 };
+  store.data.dailyLogs[today] = {
+    tests: (Number(prev.tests) || 0) + tests,
+    qa: (Number(prev.qa) || 0) + qa,
+    sec: Math.round((Number(prev.sec) || 0) + sec),
+  };
+}
+
 export async function initStore() {
   loadLocalData();
 
@@ -263,13 +278,11 @@ export async function initStore() {
   store.wordMap = new Map(store.words.map((w) => [w.key, w]));
   notify();
 
-  // GAS同期は画面表示を止めずに裏で実行
   if (GAS_URL) {
-    fetchFromGas();
+    forcePullFromGas();
   }
 }
 
-// 操作用ヘルパー
 export function getWordByKey(key) {
   return store.wordMap.get(key) || null;
 }
@@ -304,15 +317,27 @@ export function getMistakeCount(key) {
   return Number(store.data.mistakes[key]) || 0;
 }
 
-export function recordMistake(key) {
-  store.data.mistakes[key] = getMistakeCount(key) + 1;
+// 1問1答の解答記録（回数・時間・ミス・日別ログ）
+export function recordQaAnswer(key, isCorrect, elapsedSec = 5) {
+  const sec = Math.min(60, Math.max(1, Math.round(elapsedSec)));
+  store.data.qaCount += 1;
+  store.data.qaTimeSec += sec;
+  addDailyLog({ qa: 1, sec });
+
+  if (!isCorrect) {
+    store.data.mistakes[key] = getMistakeCount(key) + 1;
+  }
   commitData(false);
 }
 
+// テスト結果の記録
 export function recordTestResult({ label, dir, total, correct, durationSec, wrongKeys }) {
+  const sec = Math.round(durationSec);
   wrongKeys.forEach((k) => {
     store.data.mistakes[k] = getMistakeCount(k) + 1;
   });
+
+  addDailyLog({ tests: 1, sec });
 
   store.data.history.unshift({
     id: Date.now(),
@@ -321,7 +346,7 @@ export function recordTestResult({ label, dir, total, correct, durationSec, wron
     dir,
     total,
     correct,
-    durationSec: Math.round(durationSec),
+    durationSec: sec,
     wrongKeys: [...wrongKeys],
   });
 
