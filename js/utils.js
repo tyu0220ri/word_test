@@ -88,8 +88,13 @@ export function checkEnglishAnswer(input, target) {
   return candidates.includes(user);
 }
 
-// 英語音声の読み上げ（iOS Safari対応）
+// 英語音声の読み上げ（MP3再生優先＋Web Speech APIフォールバック）
 let speechRate = 1.0;
+const audioUrlCache = new Map();
+const sharedAudio = new Audio();
+// iOS Safariでタップ直後の非同期再生を許可させるための極小無音WAV
+const SILENT_WAV =
+  'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
 
 export function getSpeechRate() {
   return speechRate;
@@ -100,38 +105,89 @@ export function toggleSpeechRate() {
   return speechRate;
 }
 
-function isIOS() {
-  return (
-    /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-  );
+function fallbackSpeechSynthesis(text) {
+  if (!('speechSynthesis' in window) || !text) return;
+  const synth = window.speechSynthesis;
+  synth.cancel();
+  const uttr = new SpeechSynthesisUtterance(text);
+  uttr.lang = 'en-US';
+  uttr.rate = speechRate;
+  synth.speak(uttr);
 }
 
-export function speakEnglish(text) {
-  if (!('speechSynthesis' in window) || !text) return;
+async function fetchPronunciationUrl(word) {
+  const key = normalizeText(word);
+  if (audioUrlCache.has(key)) {
+    return audioUrlCache.get(key);
+  }
 
-  const synth = window.speechSynthesis;
-  const runSpeak = () => {
-    const uttr = new SpeechSynthesisUtterance(text);
-    uttr.lang = 'en-US';
-    uttr.rate = speechRate;
-
-    // iOSはvoiceを手動指定すると無音になることがあるためlangのみ指定
-    if (!isIOS()) {
-      const voices = synth.getVoices();
-      const enVoice =
-        voices.find((v) => v.lang === 'en-US') ||
-        voices.find((v) => v.lang.startsWith('en'));
-      if (enVoice) uttr.voice = enVoice;
+  try {
+    const res = await fetch(
+      `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(key)}`
+    );
+    if (!res.ok) {
+      audioUrlCache.set(key, null);
+      return null;
+    }
+    const data = await res.json();
+    const audios = [];
+    if (Array.isArray(data)) {
+      data.forEach((entry) => {
+        if (Array.isArray(entry.phonetics)) {
+          entry.phonetics.forEach((p) => {
+            if (p && typeof p.audio === 'string' && p.audio.trim()) {
+              const raw = p.audio.trim();
+              audios.push(raw.startsWith('//') ? `https:${raw}` : raw);
+            }
+          });
+        }
+      });
     }
 
-    synth.speak(uttr);
-  };
+    // アメリカ英語音声があれば優先し、無ければ最初の有効な音声を使用
+    const picked =
+      audios.find((u) => /[-_]us[-_.]/i.test(u)) || audios[0] || null;
+    audioUrlCache.set(key, picked);
+    return picked;
+  } catch {
+    return null;
+  }
+}
 
-  if (synth.speaking || synth.pending) {
-    synth.cancel();
-    setTimeout(runSpeak, 60);
+export async function speakEnglish(text) {
+  if (!text) return;
+  const key = normalizeText(text);
+
+  sharedAudio.pause();
+  sharedAudio.currentTime = 0;
+
+  // キャッシュ済みの場合は同期的に即再生
+  if (audioUrlCache.has(key)) {
+    const cachedUrl = audioUrlCache.get(key);
+    if (cachedUrl) {
+      sharedAudio.src = cachedUrl;
+      sharedAudio.playbackRate = speechRate;
+      sharedAudio.play().catch(() => fallbackSpeechSynthesis(text));
+    } else {
+      fallbackSpeechSynthesis(text);
+    }
+    return;
+  }
+
+  // 初回取得時：タップの同期イベント内で無音を再生してiOSの再生制限を解除
+  try {
+    sharedAudio.src = SILENT_WAV;
+    await sharedAudio.play();
+  } catch {
+    // 無視して続行
+  }
+
+  const url = await fetchPronunciationUrl(key);
+  if (url) {
+    sharedAudio.src = url;
+    sharedAudio.playbackRate = speechRate;
+    sharedAudio.play().catch(() => fallbackSpeechSynthesis(text));
   } else {
-    runSpeak();
+    fallbackSpeechSynthesis(text);
   }
 }
