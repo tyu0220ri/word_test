@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>英単語テスト＆単語帳</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <header class="app-header">
+    <h1 id="header-title" class="header-title">ホーム</h1>
+    <div class="header-actions">
+      <button id="btn-rate" class="rate-btn" type="button" title="読み上げ速度を切替">1.0x</button>
+      <span id="sync-badge" class="sync-badge sync-local">ローカル</span>
+    </div>
+  </header>
+
+  <main id="app" class="app-main">
+    <div class="loading">読み込み中...</div>
+  </main>
+
+  <nav class="bottom-nav" aria-label="メインナビゲーション">
+    <a href="#home" class="nav-item" data-tab="home">
+      <span class="nav-icon">🏠</span>
+      <span class="nav-label">ホーム</span>
+    </a>
+    <a href="#qa" class="nav-item" data-tab="qa">
+      <span class="nav-icon">⚡</span>
+      <span class="nav-label">1問1答</span>
+    </a>
+    <a href="#test" class="nav-item" data-tab="test">
+      <span class="nav-icon">📝</span>
+      <span class="nav-label">テスト</span>
+    </a>
+    <a href="#vocab" class="nav-item" data-tab="vocab">
+      <span class="nav-icon">📖</span>
+      <span class="nav-label">単語帳</span>
+    </a>
+  </nav>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

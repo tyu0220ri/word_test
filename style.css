@@ -1,0 +1,551 @@
+:root {
+  --bg: #f4f6f9;
+  --surface: #ffffff;
+  --border: #d9e0e8;
+  --text: #1c2430;
+  --muted: #5c6878;
+  --primary: #1d5fd1;
+  --primary-dark: #1549a6;
+  --primary-soft: #eaf1fd;
+  --ok: #157f47;
+  --ok-soft: #e6f6ed;
+  --ng: #c92a2a;
+  --ng-soft: #fdecec;
+  --star: #d98200;
+  --star-soft: #fff6e0;
+  --header-h: 52px;
+  --nav-h: 60px;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+  line-height: 1.5;
+}
+
+/* ヘッダー */
+.app-header {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--header-h);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px;
+  z-index: 100;
+}
+
+.header-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rate-btn {
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+.sync-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+}
+.sync-local { background: #edf0f4; color: var(--muted); }
+.sync-loading, .sync-saving { background: var(--primary-soft); color: var(--primary); }
+.sync-synced { background: var(--ok-soft); color: var(--ok); }
+.sync-error { background: var(--ng-soft); color: var(--ng); }
+
+/* メイン領域 */
+.app-main {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: calc(var(--header-h) + 12px) 12px calc(var(--nav-h) + env(safe-area-inset-bottom) + 20px);
+}
+
+.loading {
+  text-align: center;
+  padding: 48px 16px;
+  color: var(--muted);
+}
+
+/* 下部ナビ */
+.bottom-nav {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: calc(var(--nav-h) + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  z-index: 100;
+}
+
+.nav-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  color: var(--muted);
+  font-size: 11px;
+  gap: 2px;
+}
+
+.nav-item.active {
+  color: var(--primary);
+  font-weight: 700;
+  border-top: 2px solid var(--primary);
+}
+
+.nav-icon {
+  font-size: 18px;
+  line-height: 1;
+}
+
+/* 共通カード・見出し・ボタン */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 14px;
+  margin-bottom: 12px;
+}
+
+.section-title {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.notice {
+  background: var(--star-soft);
+  border: 1px solid #f0d38c;
+  color: #7c5100;
+  font-size: 12px;
+  padding: 8px 10px;
+  margin-bottom: 12px;
+}
+
+.grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.stat-box {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  padding: 10px 8px;
+  text-align: center;
+}
+
+.stat-value {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.stat-label {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.btn:active { opacity: 0.8; }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn-full { width: 100%; }
+
+.btn-primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+.btn-primary:hover { background: var(--primary-dark); }
+
+.btn-soft {
+  background: var(--primary-soft);
+  border-color: #c2d7fa;
+  color: var(--primary);
+}
+
+.btn-sm {
+  min-height: 34px;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+.icon-btn {
+  min-width: 36px;
+  min-height: 36px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.icon-btn.starred {
+  color: var(--star);
+  background: var(--star-soft);
+  border-color: #ebc97c;
+}
+
+/* バッジ */
+.badge {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 6px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.badge-ej { background: #e8f2ff; color: #1754b5; border-color: #c4dcff; }
+.badge-je { background: #eef6e8; color: #2b6e1f; border-color: #c8e3b8; }
+.badge-miss { background: var(--ng-soft); color: var(--ng); border-color: #f3c2c2; }
+
+/* フォーム（iOSズーム防止のため16px） */
+.input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  font-size: 16px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.input:focus {
+  outline: 2px solid var(--primary);
+  outline-offset: -1px;
+}
+
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.chip {
+  min-height: 34px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.chip.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+/* 単語リスト行 */
+.word-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.word-row:last-child { border-bottom: none; }
+
+.word-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.word-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 3px;
+}
+
+.word-en {
+  font-size: 17px;
+  font-weight: 700;
+  word-break: break-word;
+}
+
+.word-ja {
+  font-size: 14px;
+  color: var(--muted);
+  word-break: break-word;
+}
+
+.word-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* 赤シート風マスク */
+.masked {
+  background: #c92a2a;
+  color: transparent !important;
+  user-select: none;
+  cursor: pointer;
+  padding: 0 4px;
+}
+
+.masked.revealed {
+  background: #fdecec;
+  color: var(--text) !important;
+}
+
+/* クイズ・テスト画面 */
+.progress-bar {
+  width: 100%;
+  height: 6px;
+  background: #dfe5ed;
+  margin-bottom: 12px;
+}
+
+.progress-fill {
+  height: 100%;
+  background: var(--primary);
+  transition: width 0.2s;
+}
+
+.question-box {
+  padding: 18px 14px;
+  text-align: center;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  margin-bottom: 12px;
+}
+
+.question-text {
+  font-size: 24px;
+  font-weight: 700;
+  margin: 10px 0;
+  word-break: break-word;
+}
+
+.choice-list {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.choice-btn {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 12px;
+  text-align: left;
+  font-size: 15px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.choice-btn.selected {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  font-weight: 700;
+}
+
+.choice-btn.correct {
+  border-color: var(--ok);
+  background: var(--ok-soft);
+  color: var(--ok);
+  font-weight: 700;
+}
+
+.choice-btn.wrong {
+  border-color: var(--ng);
+  background: var(--ng-soft);
+  color: var(--ng);
+  font-weight: 700;
+}
+
+.choice-num {
+  width: 22px;
+  height: 22px;
+  border: 1px solid currentColor;
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.judge-box {
+  padding: 12px;
+  margin-bottom: 12px;
+  border: 1px solid var(--border);
+}
+
+.judge-ok { background: var(--ok-soft); border-color: #a9dec0; color: var(--ok); }
+.judge-ng { background: var(--ng-soft); border-color: #f3c2c2; color: var(--ng); }
+
+/* 問題番号グリッド */
+.q-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(38px, 1fr));
+  gap: 5px;
+  margin-top: 10px;
+}
+
+.q-num-btn {
+  height: 34px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.q-num-btn.answered { background: var(--primary-soft); border-color: #adc9f7; color: var(--primary); font-weight: 700; }
+.q-num-btn.current { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 700; }
+
+/* 単語カード */
+.flashcard {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  min-height: 230px;
+  padding: 20px 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-align: center;
+  user-select: none;
+  touch-action: pan-y;
+}
+
+.flashcard-body {
+  padding: 20px 0;
+  cursor: pointer;
+}
+
+.flashcard-word {
+  font-size: 26px;
+  font-weight: 700;
+  word-break: break-word;
+}
+
+.flashcard-sub {
+  margin-top: 12px;
+  font-size: 18px;
+  color: var(--primary);
+  font-weight: 700;
+}
+
+.flashcard-hint {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* テスト履歴 */
+.history-item {
+  border-bottom: 1px solid var(--border);
+  padding: 10px 0;
+}
+
+.history-item:last-child { border-bottom: none; }
+
+.history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.history-score {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.history-detail {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+}
+
+.empty-text {
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+  padding: 18px 8px;
+}
+
+.flex-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mt-8 { margin-top: 8px; }
+.mt-12 { margin-top: 12px; }
