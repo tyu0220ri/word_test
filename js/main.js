@@ -1,4 +1,4 @@
-import { store, initStore, subscribeStore } from './store.js';
+import { store, initStore, subscribeStore, recordVocabTime } from './store.js';
 import { toggleSpeechRate } from './utils.js';
 import { renderHome } from './home.js';
 import { renderQA, renderTestMenu, renderTest } from './quiz.js';
@@ -30,9 +30,61 @@ function setActiveTab(tab) {
   });
 }
 
+/* =========================================
+ * 単語帳（#vocab）閲覧時間の計測（無操作60秒で自動一時停止）
+ * ========================================= */
+let vocabTimer = null;
+let lastUserActionAt = Date.now();
+let unsyncedVocabSec = 0;
+
+['pointerdown', 'touchstart', 'scroll', 'keydown'].forEach((ev) => {
+  window.addEventListener(ev, () => {
+    lastUserActionAt = Date.now();
+  }, { passive: true });
+});
+
+function startVocabTracking() {
+  if (vocabTimer) return;
+  lastUserActionAt = Date.now();
+  vocabTimer = setInterval(() => {
+    const isVisible = document.visibilityState === 'visible';
+    const isActive = Date.now() - lastUserActionAt < 60_000;
+    if (isVisible && isActive) {
+      recordVocabTime(5, false);
+      unsyncedVocabSec += 5;
+    }
+  }, 5000);
+}
+
+function stopVocabTracking(flushToGas = true) {
+  if (vocabTimer) {
+    clearInterval(vocabTimer);
+    vocabTimer = null;
+  }
+  if (flushToGas && unsyncedVocabSec > 0) {
+    unsyncedVocabSec = 0;
+    recordVocabTime(0, true);
+  }
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden' && unsyncedVocabSec > 0) {
+    unsyncedVocabSec = 0;
+    recordVocabTime(0, true);
+  } else if (document.visibilityState === 'visible') {
+    lastUserActionAt = Date.now();
+  }
+});
+
 function route() {
   const hash = location.hash || '#home';
   window.scrollTo(0, 0);
+
+  if (hash === '#vocab') {
+    startVocabTracking();
+  } else {
+    stopVocabTracking(true);
+  }
 
   if (hash === '#qa') {
     titleEl.textContent = '1問1答';
