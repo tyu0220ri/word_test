@@ -3,7 +3,6 @@ import { toggleSpeechRate } from './utils.js';
 import { renderHome } from './home.js';
 import { renderQA, renderTestMenu, renderTest } from './quiz.js';
 import { renderVocab } from './vocab.js';
-import { renderAdmin } from './admin.js';
 
 const appEl = document.getElementById('app');
 const titleEl = document.getElementById('header-title');
@@ -103,10 +102,6 @@ function route() {
     titleEl.textContent = '単語帳';
     setActiveTab('vocab');
     renderVocab(appEl);
-  } else if (hash === '#admin') {
-    titleEl.textContent = 'Admin';
-    setActiveTab('');
-    renderAdmin(appEl);
   } else {
     titleEl.textContent = 'ホーム';
     setActiveTab('home');
@@ -124,7 +119,7 @@ subscribeStore(() => {
   updateSyncBadge();
   if (prevStatus === 'loading' && store.syncStatus === 'synced') {
     const hash = location.hash || '#home';
-    if (hash === '#home' || hash === '#vocab' || hash === '#admin') {
+    if (hash === '#home' || hash === '#vocab') {
       route();
     }
   }
