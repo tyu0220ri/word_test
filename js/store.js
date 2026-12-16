@@ -48,7 +48,6 @@ function makeWordKey(dir, en) {
   return `${dir}:${normalizeText(en)}`;
 }
 
-// RFC4180準拠CSVパーサー（セル内改行にも対応）
 function parseCsvText(text) {
   const rows = [];
   let row = [];
@@ -216,6 +215,12 @@ async function pushToGas() {
       body: JSON.stringify(store.data),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const json = await res.json();
+
+    if (json && json.status === 'ok' && json.data) {
+      store.data = normalizeData(json.data);
+      saveLocalData();
+    }
     store.syncStatus = 'synced';
   } catch (err) {
     console.error('GAS保存失敗:', err);
@@ -245,9 +250,12 @@ function commitData(immediate = false) {
 }
 
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden' && hasPendingSave && GAS_URL) {
+  if (!GAS_URL) return;
+  if (document.visibilityState === 'hidden' && hasPendingSave) {
     clearTimeout(saveTimer);
     pushToGas();
+  } else if (document.visibilityState === 'visible' && !hasPendingSave) {
+    forcePullFromGas();
   }
 });
 
@@ -320,7 +328,6 @@ export function getMistakeCount(key) {
   return Number(store.data.mistakes[key]) || 0;
 }
 
-// 1問1答の解答記録
 export function recordQaAnswer(key, isCorrect, elapsedSec = 5) {
   const sec = Math.min(60, Math.max(1, Math.round(elapsedSec)));
   store.data.qaCount += 1;
@@ -333,7 +340,6 @@ export function recordQaAnswer(key, isCorrect, elapsedSec = 5) {
   commitData(false);
 }
 
-// 単語帳の閲覧時間記録（shouldSync=true でGASへも同期）
 export function recordVocabTime(sec, shouldSync = false) {
   const s = Math.round(sec);
   if (s > 0) {
@@ -348,7 +354,6 @@ export function recordVocabTime(sec, shouldSync = false) {
   }
 }
 
-// テスト結果の記録
 export function recordTestResult({ label, dir, total, correct, durationSec, wrongKeys }) {
   const sec = Math.round(durationSec);
   wrongKeys.forEach((k) => {
