@@ -19,13 +19,14 @@ import {
   speakEnglish,
 } from './utils.js';
 
+const DONT_KNOW_VALUE = '__DONT_KNOW__';
 let customTestConfig = null;
 
 export function setCustomTest(keys, label) {
   customTestConfig = { keys: [...keys], label };
 }
 
-// 4択の選択肢（日本語訳）を生成
+// 3択（正解1＋ダミー2）＋「わからない」を生成
 function buildChoices(targetWord) {
   const pool = shuffle(
     store.words.filter((w) => w.key !== targetWord.key && w.ja !== targetWord.ja)
@@ -37,10 +38,19 @@ function buildChoices(targetWord) {
     if (!seen.has(w.ja)) {
       seen.add(w.ja);
       distractors.push(w.ja);
-      if (distractors.length === 3) break;
+      if (distractors.length === 2) break;
     }
   }
-  return shuffle([targetWord.ja, ...distractors]);
+  return [...shuffle([targetWord.ja, ...distractors]), DONT_KNOW_VALUE];
+}
+
+function formatChoiceLabel(choice) {
+  return choice === DONT_KNOW_VALUE ? 'わからない' : formatJaInline(choice);
+}
+
+function formatUserAnswer(ans) {
+  if (ans === DONT_KNOW_VALUE) return 'わからない';
+  return ans || '（未解答）';
 }
 
 /* =========================================
@@ -60,7 +70,7 @@ export function renderTestMenu(container) {
 
   container.innerHTML = `
     <section class="card">
-      <h2 class="section-title">英和テスト（4択）</h2>
+      <h2 class="section-title">英和テスト（3択＋わからない）</h2>
       <p style="margin:0 0 10px;font-size:13px;color:var(--muted);">登録数：${ejWords.length}語</p>
       <div class="grid-2">
         <a href="#test-ej-50" class="btn btn-primary">英和 50問</a>
@@ -125,7 +135,7 @@ export function renderTestMenu(container) {
  * 1問1答モード (#qa)
  * ========================================= */
 export function renderQA(container) {
-  let filter = 'all';   // all | ej | je | star | miss
+  let filter = 'all';    // all | ej | je | star | miss
   let impFilter = 'all'; // all | 3 | 2plus | 1
   let queue = [];
   let currentIndex = 0;
@@ -234,15 +244,16 @@ export function renderQA(container) {
         ${word.dir === 'ej' ? `
           <div class="choice-list">
             ${currentChoices.map((choice, idx) => {
+              const isDontKnow = choice === DONT_KNOW_VALUE;
               let cls = 'choice-btn';
               if (answered) {
                 if (choice === word.ja) cls += ' correct';
                 else if (choice === lastResult.userAnswer) cls += ' wrong';
               }
               return `
-                <button type="button" class="${cls}" data-choice="${idx}" ${answered ? 'disabled' : ''}>
-                  <span class="choice-num">${idx + 1}</span>
-                  <span>${escapeHtml(formatJaInline(choice))}</span>
+                <button type="button" class="${cls}" data-choice="${idx}" ${answered ? 'disabled' : ''} ${isDontKnow ? 'style="margin-top:4px;"' : ''}>
+                  <span class="choice-num">${isDontKnow ? '?' : idx + 1}</span>
+                  <span>${escapeHtml(formatChoiceLabel(choice))}</span>
                 </button>
               `;
             }).join('')}
@@ -252,11 +263,14 @@ export function renderQA(container) {
             <input
               type="text"
               id="qa-input"
+              name="qa-answer"
               class="input"
               placeholder="英語を入力..."
               autocomplete="off"
-              autocapitalize="none"
+              autocorrect="off"
+              autocapitalize="off"
               spellcheck="false"
+              enterkeyhint="done"
               value="${answered ? escapeHtml(lastResult.userAnswer) : ''}"
               ${answered ? 'disabled' : ''}
             />
@@ -266,7 +280,9 @@ export function renderQA(container) {
 
         ${answered ? `
           <div class="judge-box ${lastResult.ok ? 'judge-ok' : 'judge-ng'}">
-            <div style="font-weight:700;font-size:15px;">${lastResult.ok ? '⭕ 正解！' : '❌ 不正解'}</div>
+            <div style="font-weight:700;font-size:15px;">
+              ${lastResult.ok ? '⭕ 正解！' : lastResult.userAnswer === DONT_KNOW_VALUE ? '❌ わからない（不正解）' : '❌ 不正解'}
+            </div>
             <div style="margin-top:4px;font-size:14px;">
               <strong>${escapeHtml(word.en)}</strong> ＝ ${escapeHtml(formatJaInline(word.ja))}
             </div>
@@ -445,7 +461,7 @@ export function renderTest(container, mode) {
                 <div class="word-en">${escapeHtml(d.word.en)}</div>
                 <div class="word-ja">${formatJaHtml(d.word.ja)}</div>
                 <div style="font-size:12px;color:var(--ng);margin-top:2px;">
-                  あなたの解答：${escapeHtml(d.answer || '（未解答）')}
+                  あなたの解答：${escapeHtml(formatUserAnswer(d.answer))}
                 </div>
               </div>
               <div class="word-actions">
@@ -514,23 +530,29 @@ export function renderTest(container, mode) {
 
       ${q.word.dir === 'ej' ? `
         <div class="choice-list">
-          ${q.choices.map((c, cIdx) => `
-            <button type="button" class="choice-btn ${q.answer === c ? 'selected' : ''}" data-tchoice="${cIdx}">
-              <span class="choice-num">${cIdx + 1}</span>
-              <span>${escapeHtml(formatJaInline(c))}</span>
-            </button>
-          `).join('')}
+          ${q.choices.map((c, cIdx) => {
+            const isDontKnow = c === DONT_KNOW_VALUE;
+            return `
+              <button type="button" class="choice-btn ${q.answer === c ? 'selected' : ''}" data-tchoice="${cIdx}" ${isDontKnow ? 'style="margin-top:4px;"' : ''}>
+                <span class="choice-num">${isDontKnow ? '?' : cIdx + 1}</span>
+                <span>${escapeHtml(formatChoiceLabel(c))}</span>
+              </button>
+            `;
+          }).join('')}
         </div>
       ` : `
         <div class="card">
           <input
             type="text"
             id="test-input"
+            name="test-answer"
             class="input"
             placeholder="英語を入力してEnterで次へ"
             autocomplete="off"
-            autocapitalize="none"
+            autocorrect="off"
+            autocapitalize="off"
             spellcheck="false"
+            enterkeyhint="${idx + 1 < questions.length ? 'next' : 'done'}"
             value="${escapeHtml(q.answer)}"
           />
         </div>
